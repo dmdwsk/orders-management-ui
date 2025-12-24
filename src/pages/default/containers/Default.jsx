@@ -1,15 +1,8 @@
-import { useIntl } from 'react-intl';
 import React from 'react';
-import Typography from 'components/Typography';
+import EntitiesListContainer from './EntitiesListContainer';
 
-function Default() {
-  const { formatMessage } = useIntl();
-
-  return (
-    <Typography>
-      {formatMessage({ id: 'title' })}
-    </Typography>
-  );
+function Default(props) {
+    return <EntitiesListContainer {...props} />;
 }
 
 export default Default;

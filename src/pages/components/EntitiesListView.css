@@ -1,0 +1,18 @@
+.entity-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 420px;
+    margin-bottom: 8px;
+}
+
+.delete-btn {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+.entity-row:hover .delete-btn {
+    opacity: 1;
+    pointer-events: auto;
+}
