@@ -1,164 +1,189 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import useChangePage from 'misc/hooks/useChangePage';
-import {getCustomers, getOrders, nextId, saveCustomers, saveOrders} from "../../../misc/storage/entitiesStorage";
+import { fetchEntity, generateNextId, saveEntity } from 'misc/requests/entityDetailsApi';
+
+function emptyOrder() {
+    return { id: null, date: '', totalPrice: '', products: '', customerId: '' };
+}
+
+function emptyCustomer() {
+    return { id: null, customerName: '' };
+}
 
 export default function EntityDetailsContainer() {
     const { entityType, id } = useParams();
     const changePage = useChangePage();
+
     const isCreateMode = id === 'new';
 
-    const [orders, setOrders] = useState([]);
-    const [customers, setCustomers] = useState([]);
-
-    useEffect(() => {
-        setOrders(getOrders());
-        setCustomers(getCustomers());
-    }, [entityType, id]);
+    const [mode, setMode] = useState(isCreateMode ? 'edit' : 'view');
+    const [loading, setLoading] = useState(!isCreateMode);
+    const [saving, setSaving] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState({});
 
 
-    const numericId = Number(id);
+    const entityLabelMap = { order: 'Order', customer: 'Customer' };
+    const entityLabel = entityLabelMap[entityType] || entityType;
 
-    const entity = useMemo(() => {
-        if (entityType === 'order'){
-            return orders.find(o => o.id === numericId);
-        }
+    const title = isCreateMode
+        ? `Create ${entityLabel}`
+        : mode === 'edit'
+            ? `Edit ${entityLabel}`
+            : `${entityLabel} details`;
 
-        if (entityType === 'customer') {
-            return customers.find(c => c.id === numericId);
-        }
-        return null;
-    }, [entityType, numericId, orders, customers]);
+    const [entity, setEntity] = useState(null);
+    const [draft, setDraft] = useState(null);
 
-    const backToList = () => {
-        if (entityType === 'order') changePage({ pathname: '/orders' });
-        else if (entityType === 'customer') changePage({ pathname: '/customers' });
-        else changePage({ pathname: '/default' });
-    };
-    const [orderForm, setOrderForm] = useState({
-        date: '',
-        totalPrice: '',
-        products: '',
-        customerId: '',
-    });
-
-    const [customerForm, setCustomerForm] = useState({
-        customerName: '',
-    });
-
+    const [message, setMessage] = useState(null);
     const [error, setError] = useState(null);
 
-    const handleCreate = () => {
+
+
+    const initial = useMemo(() => {
+        if (entityType === 'order') return emptyOrder();
+        if (entityType === 'customer') return emptyCustomer();
+        return null;
+    }, [entityType]);
+
+    useEffect(() => {
+        let mounted = true;
+
+        if (!initial) return;
+
+        if (isCreateMode) {
+            const seeded = { ...initial, id: generateNextId(entityType) };
+            setEntity(seeded);
+            setDraft(seeded);
+            setLoading(false);
+            return;
+        }
+
+        setLoading(true);
+        fetchEntity(entityType, id).then((data) => {
+            if (!mounted) return;
+            setEntity(data);
+            setDraft(data);
+            setLoading(false);
+        });
+
+        return () => {
+            mounted = false;
+        };
+    }, [entityType, id, isCreateMode, initial]);
+
+    const goBack = () => changePage({ pathname: '/default' });
+
+    const startEdit = () => {
+        setError(null);
+        setFieldErrors({});
+        setDraft(entity);
+        setMode('edit');
+    };
+
+    const cancelEdit = () => {
+        setError(null);
+        setFieldErrors({});
+        setDraft(entity);
+
+        if (isCreateMode) {
+            goBack();
+            return;
+        }
+        setMode('view');
+    };
+
+
+    const validate = (type, data) => {
+        const errs = {};
+
+        const req = (v) => String(v ?? '').trim().length > 0;
+
+        if (type === 'order') {
+            if (!req(data.date)) errs.date = 'Date is required';
+
+            const total = Number(data.totalPrice);
+            if (!req(data.totalPrice) || Number.isNaN(total)) errs.totalPrice = 'Total price must be a number';
+            else if (total <= 0) errs.totalPrice = 'Total price must be > 0';
+
+            if (!req(data.products)) errs.products = 'Products is required';
+            else if (String(data.products).trim().length < 2) errs.products = 'Products is too short';
+
+            const cid = Number(data.customerId);
+            if (!req(data.customerId) || Number.isNaN(cid)) errs.customerId = 'Customer ID must be a number';
+            else if (cid <= 0) errs.customerId = 'Customer ID must be > 0';
+        }
+
+        if (type === 'customer') {
+            if (!req(data.customerName)) errs.customerName = 'Customer name is required';
+            else if (String(data.customerName).trim().length < 2) errs.customerName = 'Customer name is too short';
+            else if (String(data.customerName).trim().length > 50) errs.customerName = 'Max length is 50';
+        }
+
+        return errs;
+    };
+
+    const inputStyle = (name) => ({
+        border: fieldErrors[name] ? '1px solid crimson' : undefined,
+        outline: fieldErrors[name] ? '2px solid rgba(220,20,60,0.15)' : undefined,
+    });
+
+
+    const onSave = async () => {
+        if (!draft) return;
         setError(null);
 
+        const errs = validate(entityType, draft);
+        setFieldErrors(errs);
+
+        if (Object.keys(errs).length > 0) {
+            setError('Please fix highlighted fields');
+            return;
+        }
+
+        setSaving(true);
         try {
-            if (entityType === 'order') {
-                const newOrder = {
-                    id: nextId(orders),
-                    date: orderForm.date,
-                    totalPrice: Number(orderForm.totalPrice),
-                    products: orderForm.products,
-                    customerId: Number(orderForm.customerId),
-                };
-                const nextOrders = [...orders, newOrder];
-                saveOrders(nextOrders);
-                backToList();
-                return;
+            const saved = await saveEntity(entityType, draft);
+
+            setEntity(saved);
+            setDraft(saved);
+            setMode('view');
+            setMessage('Saved successfully');
+            setTimeout(() => setMessage(null), 2500);
+
+            if (isCreateMode) {
+                changePage({ pathname: `/entity/${entityType}/${saved.id}`, replace: true });
             }
 
-            if (entityType === 'customer') {
-                const newCustomer = {
-                    id: nextId(customers),
-                    customerName: customerForm.customerName,
-                };
-                const nextCustomers = [...customers, newCustomer];
-                saveCustomers(nextCustomers);
-                backToList();
-                return;
-            }
-
-            setError('Unknown entity type');
         } catch (e) {
-            setError('Failed to create entity');
+            setError('Failed to save');
+        } finally {
+            setSaving(false);
         }
     };
-    if (isCreateMode) {
+
+
+    if (!initial) {
         return (
-            <div style={{ padding: 16 }}>
-                <button onClick={backToList}> Back</button>
-
-                <h1 style={{ marginTop: 12 }}>
-                    {entityType === 'order' ? 'Create Order' : entityType === 'customer' ? 'Create Customer' : 'Create'}
-                </h1>
-
-                {error && <div style={{ border: '1px solid red', padding: 10, marginTop: 12 }}>Error {error}</div>}
-
-                {entityType === 'order' && (
-                    <div style={{ marginTop: 12 }}>
-                        <p>
-                            <b>Date:</b>{' '}
-                            <input
-                                type="date"
-                                value={orderForm.date}
-                                onChange={(e) => setOrderForm(p => ({ ...p, date: e.target.value }))}
-                            />
-                        </p>
-                        <p>
-                            <b>Total price:</b>{' '}
-                            <input
-                                type="number"
-                                step="0.01"
-                                value={orderForm.totalPrice}
-                                onChange={(e) => setOrderForm(p => ({ ...p, totalPrice: e.target.value }))}
-                            />
-                        </p>
-                        <p>
-                            <b>Products:</b>{' '}
-                            <textarea
-                                rows={3}
-                                value={orderForm.products}
-                                onChange={(e) => setOrderForm(p => ({ ...p, products: e.target.value }))}
-                            />
-                        </p>
-                        <p>
-                            <b>Customer:</b>{' '}
-                            <select
-                                value={orderForm.customerId}
-                                onChange={(e) => setOrderForm(p => ({ ...p, customerId: e.target.value }))}
-                            >
-                                <option value="">Select…</option>
-                                {customers.map(c => (
-                                    <option key={c.id} value={c.id}>{c.customerName}</option>
-                                ))}
-                            </select>
-                        </p>
-
-                        <button onClick={handleCreate}>Create</button>
-                    </div>
-                )}
-
-                {entityType === 'customer' && (
-                    <div style={{ marginTop: 12 }}>
-                        <p>
-                            <b>Name:</b>{' '}
-                            <input
-                                value={customerForm.customerName}
-                                onChange={(e) => setCustomerForm({ customerName: e.target.value })}
-                            />
-                        </p>
-
-                        <button onClick={handleCreate}>Create</button>
-                    </div>
-                )}
+            <div>
+                <button onClick={goBack}>Back</button>
+                <h1>Not found</h1>
             </div>
         );
     }
 
-
+    if (loading) {
+        return (
+            <div>
+                <button onClick={goBack}>Back</button>
+                <h1>Loading...</h1>
+            </div>
+        );
+    }
     if (!entity) {
         return (
-            <div style={{ padding: 16 }}>
-                <button onClick={backToList}> Back</button>
+            <div>
+                <button onClick={goBack}>Back</button>
                 <h1>Not found</h1>
                 <p>Type: {entityType}</p>
                 <p>ID: {id}</p>
@@ -166,29 +191,148 @@ export default function EntityDetailsContainer() {
         );
     }
 
+
     return (
-        <div style={{ padding: 16 }}>
-            <button onClick={backToList}> Back</button>
+        <div style={{ maxWidth: 820 }}>
+            <button onClick={goBack}>Back</button>
 
-            <h1 style={{ marginTop: 12 }}>
-                {entityType === 'order' ? `Order #${entity.id}` : `Customer #${entity.id}`}
-            </h1>
+            {message && <div className="success-message">{message}</div>}
+            {error && <div style={{ margin: '10px 0', color: 'crimson' }}>{error}</div>}
 
-            {entityType === 'order' && (
-                <div>
-                    <p><b>Date:</b> {entity.date}</p>
-                    <p><b>Total price:</b> {entity.totalPrice}</p>
-                    <p><b>Products:</b> {entity.products}</p>
-                    <p>
-                        <b>Customer:</b>{' '}
-                        {customers.find(c => c.id === entity.customerId)?.customerName ?? `ID ${entity.customerId}`}
-                    </p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h1>{title}</h1>
+
+                {mode === 'view' && (
+                    <button onClick={startEdit} title="Edit" aria-label="Edit">
+                        Edit
+                    </button>
+                )}
+            </div>
+
+            {mode === 'view' && (
+                <div style={{ lineHeight: 1.8 }}>
+                    {entityType === 'order' && (
+                        <>
+                            <div><b>ID:</b> {entity.id}</div>
+                            <div><b>Date:</b> {entity.date}</div>
+                            <div><b>Total price:</b> {entity.totalPrice}</div>
+                            <div><b>Products:</b> {entity.products}</div>
+                            <div><b>Customer ID:</b> {entity.customerId}</div>
+                        </>
+                    )}
+
+                    {entityType === 'customer' && (
+                        <>
+                            <div><b>ID:</b> {entity.id}</div>
+                            <div><b>Name:</b> {entity.customerName}</div>
+                        </>
+                    )}
                 </div>
             )}
 
-            {entityType === 'customer' && (
-                <div>
-                    <p><b>Name:</b> {entity.customerName}</p>
+            {mode === 'edit' && (
+                <div style={{ display: 'grid', gap: 10 }}>
+                    {entityType === 'order' && (
+                        <>
+                            <label>
+                                Date
+                                <input
+                                    type="date"
+                                    value={draft.date}
+                                    style={inputStyle('date')}
+                                    onChange={(e) => {
+                                        setDraft({ ...draft, date: e.target.value });
+                                        if (fieldErrors.date) setFieldErrors({ ...fieldErrors, date: undefined });
+                                    }}
+                                />
+                                {fieldErrors.date && <div style={{ color: 'crimson' }}>{fieldErrors.date}</div>}
+                            </label>
+
+                            <label>
+                                Total price
+                                <input
+                                    type="number"
+                                    value={draft.totalPrice}
+                                    style={inputStyle('totalPrice')}
+                                    onChange={(e) => {
+                                        setDraft({ ...draft, totalPrice: e.target.value });
+                                        if (fieldErrors.totalPrice) {
+                                            setFieldErrors({ ...fieldErrors, totalPrice: undefined });
+                                        }
+                                    }}
+                                />
+                                {fieldErrors.totalPrice && (
+                                    <div style={{ color: 'crimson' }}>{fieldErrors.totalPrice}</div>
+                                )}
+                            </label>
+
+
+                            <label>
+                                Products
+                                <input
+                                    value={draft.products}
+                                    style={inputStyle('products')}
+                                    onChange={(e) => {
+                                        setDraft({ ...draft, products: e.target.value });
+                                        if (fieldErrors.products) {
+                                            setFieldErrors({ ...fieldErrors, products: undefined });
+                                        }
+                                    }}
+                                />
+                                {fieldErrors.products && (
+                                    <div style={{ color: 'crimson' }}>{fieldErrors.products}</div>
+                                )}
+                            </label>
+
+                            <label>
+                                Customer ID
+                                <input
+                                    type="number"
+                                    value={draft.customerId}
+                                    style={inputStyle('customerId')}
+                                    onChange={(e) => {
+                                        setDraft({ ...draft, customerId: e.target.value });
+                                        if (fieldErrors.customerId) {
+                                            setFieldErrors({ ...fieldErrors, customerId: undefined });
+                                        }
+                                    }}
+                                />
+                                {fieldErrors.customerId && (
+                                    <div style={{ color: 'crimson' }}>{fieldErrors.customerId}</div>
+                                )}
+                            </label>
+
+                        </>
+                    )}
+
+                    {entityType === 'customer' && (
+                        <label>
+                            Customer name
+                            <input
+                                value={draft.customerName}
+                                style={inputStyle('customerName')}
+                                onChange={(e) => {
+                                    setDraft({ ...draft, customerName: e.target.value });
+                                    if (fieldErrors.customerName) {
+                                        setFieldErrors({ ...fieldErrors, customerName: undefined });
+                                    }
+                                }}
+                            />
+                            {fieldErrors.customerName && (
+                                <div style={{ color: 'crimson' }}>{fieldErrors.customerName}</div>
+                            )}
+                        </label>
+
+                    )}
+
+                    <div style={{ display: 'flex', gap: 10 }}>
+                        <button onClick={onSave} disabled={saving}>
+                            {saving ? 'Saving...' : 'Save'}
+                        </button>
+                        <button onClick={cancelEdit} disabled={saving}>
+                            Cancel
+                        </button>
+                    </div>
                 </div>
             )}
         </div>
