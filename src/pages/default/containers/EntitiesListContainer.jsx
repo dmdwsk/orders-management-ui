@@ -1,19 +1,30 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import {useEffect, useState} from 'react';
 import EntitiesListView from 'pages/components/EntitiesListView';
-import * as pages from "../../../constants/pages";
-import pagesURLs from "../../../constants/pagesURLs";
+import useChangePage from 'misc/hooks/useChangePage';
+import * as pages from '../../../constants/pages';
+import pagesURLs from '../../../constants/pagesURLs';
+import {getCustomers, getOrders, saveCustomers, saveOrders} from "../../../misc/storage/entitiesStorage";
 
 export default function EntitiesListContainer() {
-    const navigate = useNavigate();
+    const changePage = useChangePage();
+
 
     const buildEntityDetailsUrl = (entityType, id) =>
         pagesURLs[pages.entityDetails]
             .replace(':entityType', entityType)
             .replace(':id', String(id));
 
-    const onOrderClick = (id) => navigate(buildEntityDetailsUrl('order', id));
-    const onCustomerClick = (id) => navigate(buildEntityDetailsUrl('customer', id));
+    const onAddEntity = (type) => {
+        changePage({ pathname: `/entity/${type}/new` });
+    };
+
+    const onOrderClick = (id) => {
+        changePage({ pathname: buildEntityDetailsUrl('order', id) });
+    };
+
+    const onCustomerClick = (id) => {
+        changePage({ pathname: buildEntityDetailsUrl('customer', id) });
+    };
 
     const [orders, setOrders] = useState([
         { id: 1, date: '2024-01-10', totalPrice: 120 },
@@ -24,6 +35,10 @@ export default function EntitiesListContainer() {
         { id: 1, name: 'Denys' },
         { id: 2, name: 'Arsenii' },
     ]);
+    useEffect(() => {
+        setOrders(getOrders());
+        setCustomers(getCustomers());
+    }, []);
 
     const [entityToDelete, setEntityToDelete] = useState(null);
     const [message, setMessage] = useState(null);
@@ -34,11 +49,15 @@ export default function EntitiesListContainer() {
 
         try {
             if (entityToDelete.type === 'order') {
-                setOrders(prev => prev.filter(o => o.id !== entityToDelete.id));
+                const next = orders.filter(o => o.id !== entityToDelete.id);
+                setOrders(next);
+                saveOrders(next);
             }
 
             if (entityToDelete.type === 'customer') {
-                setCustomers(prev => prev.filter(c => c.id !== entityToDelete.id));
+                const next = customers.filter(c => c.id !== entityToDelete.id);
+                setCustomers(next);
+                saveCustomers(next);
             }
 
             setEntityToDelete(null);
@@ -55,19 +74,16 @@ export default function EntitiesListContainer() {
         <EntitiesListView
             orders={orders}
             customers={customers}
-
             onOrderClick={onOrderClick}
             onCustomerClick={onCustomerClick}
-
             onDelete={setEntityToDelete}
-
+            onAddEntity={onAddEntity}
             entityToDelete={entityToDelete}
             onConfirmDelete={handleDeleteConfirm}
             onCancelDelete={() => {
                 setEntityToDelete(null);
                 setError(null);
             }}
-
             message={message}
             error={error}
         />

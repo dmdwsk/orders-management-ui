@@ -6,6 +6,7 @@ export default function EntitiesListView({
                                              onOrderClick,
                                              onCustomerClick,
                                              onDelete,
+                                             onAddEntity,
                                              message,
                                              entityToDelete,
                                              onConfirmDelete,
@@ -13,6 +14,7 @@ export default function EntitiesListView({
                                              error
                                          }) {
     return (
+
         <div>
             <h1>Entities</h1>
 
@@ -24,6 +26,7 @@ export default function EntitiesListView({
 
 
             <h2>Orders</h2>
+            <button onClick={() => onAddEntity('order')}>+ Add Order</button>
             <ul>
                 {orders.map(o => (
                     <li key={o.id} className="entity-row">
@@ -41,6 +44,7 @@ export default function EntitiesListView({
                 ))}
             </ul>
             <h2>Customers</h2>
+            <button onClick={() => onAddEntity('customer')}>+ Add Customer</button>
             <ul>
                 {customers.map(c => (
                     <li key={c.id} className="entity-row">
@@ -48,7 +52,7 @@ export default function EntitiesListView({
                             className="entity-main"
                             onClick={() => onCustomerClick(c.id)}
                         >
-                            Customer #{c.id} — {c.name}
+                            Customer #{c.id} — {c.customerName || c.name}
                         </span>
 
                         <button
