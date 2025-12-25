@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import useChangePage from 'misc/hooks/useChangePage';
 import { fetchEntity, generateNextId, saveEntity } from 'misc/requests/entityDetailsApi';
+import { useLocation } from 'react-router-dom';
 
 function emptyOrder() {
     return { id: null, date: '', totalPrice: '', products: '', customerId: '' };
@@ -14,6 +15,8 @@ function emptyCustomer() {
 export default function EntityDetailsContainer() {
     const { entityType, id } = useParams();
     const changePage = useChangePage();
+    const location = useLocation();
+    const from = location.state?.from;
 
     const isCreateMode = id === 'new';
 
@@ -40,6 +43,7 @@ export default function EntityDetailsContainer() {
 
 
 
+
     const initial = useMemo(() => {
         if (entityType === 'order') return emptyOrder();
         if (entityType === 'customer') return emptyCustomer();
@@ -50,6 +54,10 @@ export default function EntityDetailsContainer() {
         let mounted = true;
 
         if (!initial) return;
+        setMode(isCreateMode ? 'edit' : 'view');
+        setFieldErrors({});
+        setError(null);
+
 
         if (isCreateMode) {
             const seeded = { ...initial, id: generateNextId(entityType) };
@@ -72,7 +80,11 @@ export default function EntityDetailsContainer() {
         };
     }, [entityType, id, isCreateMode, initial]);
 
-    const goBack = () => changePage({ pathname: '/default' });
+
+    const goBack = () =>
+        from
+            ? changePage({ pathname: from.pathname, search: from.search })
+            : changePage({ pathname: '/default' });
 
     const startEdit = () => {
         setError(null);
@@ -84,14 +96,16 @@ export default function EntityDetailsContainer() {
     const cancelEdit = () => {
         setError(null);
         setFieldErrors({});
-        setDraft(entity);
 
         if (isCreateMode) {
             goBack();
             return;
         }
+
+        setDraft(entity);
         setMode('view');
     };
+
 
 
     const validate = (type, data) => {
@@ -143,23 +157,29 @@ export default function EntityDetailsContainer() {
 
         setSaving(true);
         try {
-            const saved = await saveEntity(entityType, draft);
+            const saved = await saveEntity(entityType, draft, { forceCreate: isCreateMode });
 
             setEntity(saved);
             setDraft(saved);
+
+            if (isCreateMode) {
+                changePage({
+                    pathname: `/entity/${entityType}/${saved.id}`,
+                    replace: true,
+                    state: { from },
+                });
+                return;
+            }
+
             setMode('view');
             setMessage('Saved successfully');
             setTimeout(() => setMessage(null), 2500);
-
-            if (isCreateMode) {
-                changePage({ pathname: `/entity/${entityType}/${saved.id}`, replace: true });
-            }
-
         } catch (e) {
             setError('Failed to save');
         } finally {
             setSaving(false);
         }
+
     };
 
 
@@ -327,12 +347,13 @@ export default function EntityDetailsContainer() {
 
                     <div style={{ display: 'flex', gap: 10 }}>
                         <button onClick={onSave} disabled={saving}>
-                            {saving ? 'Saving...' : 'Save'}
+                            {saving ? (isCreateMode ? 'Creating...' : 'Saving...') : (isCreateMode ? 'Create' : 'Save')}
                         </button>
                         <button onClick={cancelEdit} disabled={saving}>
                             Cancel
                         </button>
                     </div>
+
                 </div>
             )}
         </div>

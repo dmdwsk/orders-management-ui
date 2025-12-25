@@ -1,7 +1,12 @@
 import axios from 'misc/requests';
 import { getOrders, getCustomers, saveOrders, saveCustomers } from 'misc/storage/entitiesStorage';
 
-const normalizeType = (t) => (t === 'orders' ? 'order' : t === 'customers' ? 'customer' : t);
+const normalizeType = (t) => {
+    if (t === 'orders' || t === 'order') return 'order';
+    if (t === 'customers' || t === 'customer') return 'customer';
+    return t;
+};
+
 
 export function fetchEntity(entityType, id) {
     const type = normalizeType(entityType);
@@ -16,7 +21,7 @@ export function fetchEntity(entityType, id) {
         });
 }
 
-export function saveEntity(entityType, entity) {
+export function saveEntity(entityType, entity, { forceCreate = false } = {}) {
     const type = normalizeType(entityType);
 
     return axios
@@ -25,27 +30,47 @@ export function saveEntity(entityType, entity) {
         .catch(() => {
             if (type === 'order') {
                 const orders = getOrders();
-                const exists = orders.some((o) => o.id === entity.id);
-                const next = exists ? orders.map((o) => (o.id === entity.id ? entity : o)) : [...orders, entity];
+
+                const nextId = Math.max(0, ...orders.map(o => Number(o.id))) + 1;
+                const id = forceCreate ? nextId : (entity.id ?? nextId);
+
+                const nextEntity = { ...entity, id };
+
+                const exists = orders.some(o => Number(o.id) === Number(id));
+                const next = exists
+                    ? orders.map(o => (Number(o.id) === Number(id) ? nextEntity : o))
+                    : [...orders, nextEntity];
+
                 saveOrders(next);
-                return entity;
+                return nextEntity;
             }
 
             if (type === 'customer') {
                 const customers = getCustomers();
-                const exists = customers.some((c) => c.id === entity.id);
-                const next = exists ? customers.map((c) => (c.id === entity.id ? entity : c)) : [...customers, entity];
+
+                const nextId = Math.max(0, ...customers.map(c => Number(c.id))) + 1;
+                const id = forceCreate ? nextId : (entity.id ?? nextId);
+
+                const nextEntity = { ...entity, id };
+
+                const exists = customers.some(c => Number(c.id) === Number(id));
+                const next = exists
+                    ? customers.map(c => (Number(c.id) === Number(id) ? nextEntity : c))
+                    : [...customers, nextEntity];
+
                 saveCustomers(next);
-                return entity;
+                return nextEntity;
             }
 
             throw new Error('Unsupported entity type');
         });
 }
 
+
 export function generateNextId(entityType) {
     const type = normalizeType(entityType);
     if (type === 'order') return Math.max(0, ...getOrders().map((o) => Number(o.id))) + 1;
     if (type === 'customer') return Math.max(0, ...getCustomers().map((c) => Number(c.id))) + 1;
     return Date.now();
+
 }

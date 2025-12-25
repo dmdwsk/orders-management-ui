@@ -14,7 +14,7 @@ export default function ConfirmDeleteModal({
                     </div>
                 )}
 
-                <p>Are you sure you want to delete this entity?</p>
+                <p>Are you sure you want to delete this entity? </p>
 
                 <div className="modal-actions">
                     <button onClick={onConfirm}>
