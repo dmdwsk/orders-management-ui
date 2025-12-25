@@ -3,10 +3,47 @@ import EntitiesListView from 'pages/components/EntitiesListView';
 import useChangePage from 'misc/hooks/useChangePage';
 import * as pages from '../../../constants/pages';
 import pagesURLs from '../../../constants/pagesURLs';
+import { fetchOrders, fetchCustomers } from 'misc/requests/entitiesApi';
 import {getCustomers, getOrders, saveCustomers, saveOrders} from "../../../misc/storage/entitiesStorage";
 
 export default function EntitiesListContainer() {
     const changePage = useChangePage();
+    const FILTERS_ORDERS_KEY = 'filters_orders';
+    const FILTERS_CUSTOMERS_KEY = 'filters_customers';
+    const [ordersTotal, setOrdersTotal] = useState(0);
+    const [customersTotal, setCustomersTotal] = useState(0);
+
+
+    const [orderFilters, setOrderFilters] = useState(() => {
+        const saved = localStorage.getItem(FILTERS_ORDERS_KEY);
+        return saved
+            ? JSON.parse(saved)
+            : { dateFrom: '', dateTo: '', minTotal: '', maxTotal: '', page: 1, pageSize: 5 };
+    });
+
+    const [customerFilters, setCustomerFilters] = useState(() => {
+        const saved = localStorage.getItem(FILTERS_CUSTOMERS_KEY);
+        return saved
+            ? JSON.parse(saved)
+            : { nameQuery: '', idMin: '', page: 1, pageSize: 5 };
+    });
+
+    const applyFilters = async () => {
+        localStorage.setItem(FILTERS_ORDERS_KEY, JSON.stringify(orderFilters));
+        localStorage.setItem(FILTERS_CUSTOMERS_KEY, JSON.stringify(customerFilters));
+
+        const [ordersRes, customersRes] = await Promise.all([
+            fetchOrders(orderFilters),
+            fetchCustomers(customerFilters),
+        ]);
+
+        setOrders(ordersRes.items);
+        setOrdersTotal(ordersRes.total);
+
+        setCustomers(customersRes.items);
+        setCustomersTotal(customersRes.total);
+    };
+
 
 
     const buildEntityDetailsUrl = (entityType, id) =>
@@ -36,9 +73,18 @@ export default function EntitiesListContainer() {
         { id: 2, name: 'Arsenii' },
     ]);
     useEffect(() => {
-        setOrders(getOrders());
-        setCustomers(getCustomers());
+        applyFilters();
     }, []);
+    useEffect(() => {
+        applyFilters();
+
+    }, [
+        orderFilters.page,
+        orderFilters.pageSize,
+        customerFilters.page,
+        customerFilters.pageSize,
+    ]);
+
 
     const [entityToDelete, setEntityToDelete] = useState(null);
     const [message, setMessage] = useState(null);
@@ -86,6 +132,14 @@ export default function EntitiesListContainer() {
             }}
             message={message}
             error={error}
+            orderFilters={orderFilters}
+            customerFilters={customerFilters}
+            onOrderFiltersChange={setOrderFilters}
+            onCustomerFiltersChange={setCustomerFilters}
+            onApplyFilters={applyFilters}
+            ordersTotal={ordersTotal}
+            customersTotal={customersTotal}
         />
     );
+
 }
