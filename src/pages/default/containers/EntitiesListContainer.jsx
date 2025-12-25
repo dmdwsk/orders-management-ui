@@ -1,9 +1,19 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import EntitiesListView from 'pages/components/EntitiesListView';
+import * as pages from "../../../constants/pages";
+import pagesURLs from "../../../constants/pagesURLs";
 
 export default function EntitiesListContainer() {
     const navigate = useNavigate();
+
+    const buildEntityDetailsUrl = (entityType, id) =>
+        pagesURLs[pages.entityDetails]
+            .replace(':entityType', entityType)
+            .replace(':id', String(id));
+
+    const onOrderClick = (id) => navigate(buildEntityDetailsUrl('order', id));
+    const onCustomerClick = (id) => navigate(buildEntityDetailsUrl('customer', id));
 
     const [orders, setOrders] = useState([
         { id: 1, date: '2024-01-10', totalPrice: 120 },
@@ -46,8 +56,8 @@ export default function EntitiesListContainer() {
             orders={orders}
             customers={customers}
 
-            onOrderClick={(id) => navigate(`/orders/${id}`)}
-            onCustomerClick={(id) => navigate(`/customers/${id}`)}
+            onOrderClick={onOrderClick}
+            onCustomerClick={onCustomerClick}
 
             onDelete={setEntityToDelete}
 
