@@ -25,6 +25,7 @@ import Header from '../components/Header';
 import IntlProvider from '../components/IntlProvider';
 import MissedPage from '../components/MissedPage';
 import SearchParamsConfigurator from '../components/SearchParamsConfigurator';
+import EntityDetailsPage from "../../pageProviders/EntityDetails";
 
 function App() {
   const dispatch = useDispatch();
@@ -113,6 +114,7 @@ function App() {
                       )}
                       path={`${pageURLs[pages.login]}`}
                     />
+                      <Route element={<EntityDetailsPage />} path={pageURLs[pages.entityDetails]} />
                     <Route
                       element={(
                         <MissedPage

@@ -1,15 +1,16 @@
-import { useIntl } from 'react-intl';
-import React from 'react';
-import Typography from 'components/Typography';
 
-function Default() {
-  const { formatMessage } = useIntl();
+import { Routes, Route } from 'react-router-dom';
+import EntitiesListContainer from 'pages/default/containers/EntitiesListContainer';
+import EntityDetailsContainer from 'pages/default/containers/EntityDetailsContainer';
 
-  return (
-    <Typography>
-      {formatMessage({ id: 'title' })}
-    </Typography>
-  );
+export default function Default() {
+    return (
+        <Routes>
+            <Route path="orders" element={<EntitiesListContainer />} />
+            <Route path="customers" element={<EntitiesListContainer />} />
+
+            <Route path="orders/:id" element={<EntityDetailsContainer />} />
+            <Route path="customers/:id" element={<EntityDetailsContainer />} />
+        </Routes>
+    );
 }
-
-export default Default;
